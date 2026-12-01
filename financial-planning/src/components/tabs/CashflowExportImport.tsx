@@ -9,7 +9,8 @@ import { Field, AddButton, Modal, inputStyle } from "@/components/ui";
 import { Share2 } from "lucide-react";
 import { downloadJson, shareJson, useCanShareFiles } from "@/lib/shareFile";
 import { upgradeEntry } from "@/lib/categoryTree";
-import type { CashFlowEntry } from "@/lib/types";
+import { isBackupFile } from "@/lib/backup";
+import type { CashFlowEntry, PaymentMethod } from "@/lib/types";
 import { IconLabel } from "@/components/icons";
 
 const EXPORT_APP_ID = "financial-planning-cashflow-export";
@@ -28,6 +29,37 @@ const actionButtonStyle: CSSProperties = {
   borderRadius: 999, padding: "10px 20px", fontSize: 13, fontWeight: 600, cursor: "pointer",
 };
 
+// Each expense carries its payment method's name and kind, so the
+// receiver can tell how it was paid — our own expense with no method
+// counts as cash, as everywhere else. Entries already imported from
+// someone else carry theirs and pass it on unchanged. Shared by export and
+// by importing from a full backup, whose method ids mean nothing here.
+function withPaymentMethodLabels(entries: CashFlowEntry[], methods: PaymentMethod[]): CashFlowEntry[] {
+  const methodById = new Map(methods.map((m) => [m.id, m]));
+  const cash = methods.find((m) => m.kind === "เงินสด");
+  return entries.map((e) => {
+    if (e.type !== "Expense" || e.owner) return e;
+    const method = e.payment_method_id ? methodById.get(e.payment_method_id) : cash;
+    return method ? { ...e, payment_method_label: method.name, payment_method_kind: method.kind } : e;
+  });
+}
+
+// Reads either a cashflow export or a full backup ("สำรองข้อมูล…json" from
+// Settings). People naturally send each other the backup file, and it holds
+// every entry anyway, so rejecting it as "invalid" helped nobody. Only the
+// cashflow rows are taken; the rest of the backup is ignored here.
+function readImportFile(parsed: unknown): { entries: CashFlowEntry[]; rangeStart?: string; rangeEnd?: string; fromBackup: boolean } | null {
+  if (isBackupFile(parsed)) {
+    const rows = parsed.tables.cashflow;
+    if (!Array.isArray(rows)) return null;
+    const methods = Array.isArray(parsed.tables.paymentMethods) ? (parsed.tables.paymentMethods as PaymentMethod[]) : [];
+    return { entries: withPaymentMethodLabels(rows as CashFlowEntry[], methods), fromBackup: true };
+  }
+  const file = parsed as Partial<ExportFile> | null;
+  if (!file || !Array.isArray(file.entries)) return null;
+  return { entries: file.entries, rangeStart: file.rangeStart, rangeEnd: file.rangeEnd, fromBackup: false };
+}
+
 // Only cashflow entries are exportable — assets/liabilities/goals stay local
 // to each device, since the family-sharing use case this serves ("what did
 // we spend as a family") only concerns income/expense totals.
@@ -40,19 +72,7 @@ function ExportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
 
   const doExport = async (share: boolean) => {
     const [all, methods] = await Promise.all([db.cashflow.toArray(), db.paymentMethods.toArray()]);
-    const methodById = new Map(methods.map((m) => [m.id, m]));
-    const cash = methods.find((m) => m.kind === "เงินสด");
-    // Each expense carries its payment method's name and kind, so the
-    // receiver can tell how it was paid — our own expense with no method
-    // counts as cash, as everywhere else. Entries this device imported from
-    // someone else already carry theirs and pass it on unchanged.
-    const entries = all
-      .filter((e) => e.date >= start && e.date <= end)
-      .map((e) => {
-        if (e.type !== "Expense" || e.owner) return e;
-        const method = e.payment_method_id ? methodById.get(e.payment_method_id) : cash;
-        return method ? { ...e, payment_method_label: method.name, payment_method_kind: method.kind } : e;
-      });
+    const entries = withPaymentMethodLabels(all.filter((e) => e.date >= start && e.date <= end), methods);
     const file: ExportFile = {
       app: EXPORT_APP_ID,
       // 2: entries carry payment_method_label/kind. Version-1 files still
@@ -100,7 +120,7 @@ function ExportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
 // importing never collides with or overwrites the receiver's own rows.
 function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useLanguage();
-  const [fileData, setFileData] = useState<ExportFile | null>(null);
+  const [fileData, setFileData] = useState<{ entries: CashFlowEntry[]; fromBackup: boolean } | null>(null);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [owner, setOwner] = useState("");
@@ -118,10 +138,10 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
     setError(""); setDone(null); setFileData(null);
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as Partial<ExportFile>;
-      if (!parsed || !Array.isArray(parsed.entries)) throw new Error("invalid");
+      const parsed = readImportFile(JSON.parse(text));
+      if (!parsed) throw new Error("invalid");
       const dates = parsed.entries.map((en) => en.date).filter(Boolean).sort();
-      setFileData(parsed as ExportFile);
+      setFileData(parsed);
       setStart(dates[0] || parsed.rangeStart || "");
       setEnd(dates[dates.length - 1] || parsed.rangeEnd || "");
     } catch {
@@ -160,6 +180,7 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         {fileData && done === null && (
           <>
             <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>{t(TR.exportImport.foundEntriesInFile)} {fileData.entries.length} {t(TR.exportImport.entriesInFile)}</div>
+            {fileData.fromBackup && <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>{t(TR.exportImport.backupFileNote)}</div>}
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
               <Field label={t(TR.exportImport.fromDate)}><input type="date" style={inputStyle} value={start} onChange={(e) => setStart(e.target.value)} /></Field>
               <Field label={t(TR.exportImport.toDate)}><input type="date" style={inputStyle} value={end} onChange={(e) => setEnd(e.target.value)} /></Field>

@@ -417,6 +417,7 @@ export const TR = {
     exportRangeNote: { th: "จะดึงเฉพาะรายการรายรับ-จ่ายในช่วงวันที่ที่เลือกเท่านั้น", en: "Only entries within the selected date range will be exported" } as Text,
     foundEntriesInFile: { th: "พบ", en: "Found" } as Text,
     entriesInFile: { th: "รายการในไฟล์", en: "entries in file" } as Text,
+    backupFileNote: { th: "นี่คือไฟล์สำรองข้อมูลทั้งหมด จะนำเข้าเฉพาะรายรับ-รายจ่ายเพิ่มเข้าไปในข้อมูลเดิม ถ้าต้องการกู้คืนข้อมูลทั้งหมด ให้ใช้ \"กู้คืนจากไฟล์สำรอง\" ในหน้าตั้งค่า", en: "This is a full backup. Only its income and expenses will be added to your data. To restore everything, use the full restore in Settings." } as Text,
     ownerName: { th: "ชื่อเจ้าของรายการ", en: "Entry Owner Name" } as Text,
     ownerPlaceholder: { th: "เช่น แม่, พ่อ, น้องเบล", en: "e.g. Mom, Dad, Alex" } as Text,
     importedOf: { th: "ของ", en: "for" } as Text,

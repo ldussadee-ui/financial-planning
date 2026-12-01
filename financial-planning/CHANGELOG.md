@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioned with [SemVer](https://semver.org/).
 
+## [0.28.3] - 2026-12-01
+
+### Fixed
+- "นำเข้าข้อมูล" in รายรับ-รายจ่าย now accepts the full backup file (สำรองข้อมูล_….json from the Settings backup), not only a รายรับจ่าย export. Before, picking a backup file just said "ไฟล์ไม่ถูกต้อง", even though the backup holds every entry. It now takes only the income and expenses from the backup, adds them under the owner name you type (like any other import), and keeps how each expense was paid (card/cash name). A note in the dialog says it is a full backup and points to "กู้คืนจากไฟล์สำรอง" in Settings if you meant to restore everything instead
+
 ## [0.28.2] - 2026-11-17
 
 ### Fixed
